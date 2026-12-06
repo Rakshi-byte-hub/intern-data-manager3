@@ -327,7 +327,7 @@ document.addEventListener("DOMContentLoaded", () => {
     booking.status = "Checked Out";
     const room = roomFor(booking.room);
     if (room) room.status = "Cleaning";
-    
+
     saveData();
     renderAll();
     toast("Guest checked out. Room sent for cleaning.");
@@ -355,19 +355,19 @@ document.addEventListener("DOMContentLoaded", () => {
   function badge(status) {
     const safe = escapeHTML(status || "Unknown");
     const className = safe.toLowerCase().replace(/\s+/g, "-");
-    return `<span class="status ${className}">${safe}</span>`;
+    return `<span class="badge ${className}">${safe}</span>`;
   }
 
   function actions(booking) {
     if (booking.status === "Confirmed") {
       return `
-        <button type="button" class="small-btn"
+        <button type="button" class="action-btn"
           data-action="checkin" data-id="${escapeHTML(booking.id)}">Check in</button>
-        <button type="button" class="small-btn danger"
+        <button type="button" class="action-btn danger"
           data-action="cancel" data-id="${escapeHTML(booking.id)}">Cancel</button>`;
     }
     if (booking.status === "Checked In") {
-      return `<button type="button" class="small-btn"
+      return `<button type="button" class="action-btn"
         data-action="checkout" data-id="${escapeHTML(booking.id)}">Check out</button>`;
     }
     return "";
@@ -413,7 +413,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <td>${badge(booking.status)}</td>
           <td>${actions(booking)}</td>
         </tr>`).join("")
-      : '<tr><td colspan="7">No reservations scheduled for today.</td></tr>';
+      : '<tr><td colspan="7" class="empty">No reservations scheduled for today.</td></tr>';
 
     const counts = { Available: 0, Occupied: 0, Cleaning: 0, Maintenance: 0 };
     data.rooms.forEach((room) => {
@@ -450,7 +450,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <td>${badge(booking.status)}</td>
           <td>${actions(booking)}</td>
         </tr>`).join("")
-      : '<tr><td colspan="8">No reservations found.</td></tr>';
+      : '<tr><td colspan="8" class="empty">No reservations found.</td></tr>';
   }
 
   $("#searchBookings")?.addEventListener("input", renderReservations);
@@ -459,8 +459,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // ROOMS
   function renderRooms() {
     $("#roomGrid").innerHTML = data.rooms.map((room) => `
-      <article class="card room-card">
-        <div class="room-number">Room ${escapeHTML(room.number)}</div>
+      <article class="room-card">
+        <h3>Room ${escapeHTML(room.number)}</h3>
         <p>${escapeHTML(room.type)}</p>
         ${badge(room.status)}
       </article>`).join("");
@@ -493,7 +493,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <td>${escapeHTML(guest.email || "-")}</td>
           <td>${guest.bookings}</td>
         </tr>`).join("")
-      : '<tr><td colspan="4">No guest records yet.</td></tr>';
+      : '<tr><td colspan="4" class="empty">No guest records yet.</td></tr>';
   }
 
   // HOUSEKEEPING
