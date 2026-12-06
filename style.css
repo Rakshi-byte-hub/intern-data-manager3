@@ -56,11 +56,11 @@ p {
 /* SIDEBAR */
 
 .sidebar {
-  width: 255px;
+  width: 240px;
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 10;
-  padding: 28px 18px 20px;
+  padding: 24px 16px 20px;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -68,19 +68,23 @@ p {
 }
 
 .sidebar h2 {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 800;
   letter-spacing: 0.4px;
-  margin: 0 0 32px;
-  padding-left: 8px;
+  line-height: 1.15;
+  margin: 0 0 28px;
+  padding: 0 6px;
   color: var(--text);
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  column-gap: 12px;
   align-items: center;
-  gap: 12px;
 }
 
 .sidebar h2::before {
   content: "H";
+  grid-column: 1;
+  grid-row: 1 / span 2;
   display: grid;
   place-items: center;
   width: 36px;
@@ -90,20 +94,21 @@ p {
   color: #FFFFFF;
   font-size: 16px;
   font-weight: 700;
-  flex-shrink: 0;
 }
 
 .sidebar h2 small {
+  grid-column: 2;
   display: block;
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.8px;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
 .sidebar nav {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
@@ -111,21 +116,20 @@ p {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  width: 100%;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text);
-  padding: 12px 14px;
+  padding: 11px 14px;
   border-radius: 10px;
   text-align: left;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 1.4;
 }
 
-.nav::before {
-  content: "◦";
-  font-size: 16px;
-  color: var(--primary);
-  opacity: 0.75;
+.nav svg {
+  display: none;
 }
 
 .nav:hover {
@@ -134,16 +138,10 @@ p {
 }
 
 .nav.active {
-  color: var(--text);
+  color: var(--primary);
   background: var(--surface);
   border-color: var(--border);
   font-weight: 700;
-}
-
-.nav.active::before {
-  content: "•";
-  color: var(--primary);
-  opacity: 1;
 }
 
 .side-footer {
@@ -157,7 +155,7 @@ p {
 /* MAIN APP */
 
 .main {
-  margin-left: 255px;
+  margin-left: 240px;
   padding: 36px 40px;
   max-width: 1600px;
   min-height: 100vh;
@@ -240,6 +238,10 @@ p {
 .secondary:hover, .export-btn:hover {
   background: var(--surface);
   border-color: var(--primary);
+}
+
+#exportCsv {
+  margin-top: 16px;
 }
 
 /* WELCOME BANNER */
@@ -744,7 +746,7 @@ dialog textarea {
 @media (max-width: 760px) {
   .sidebar {
     display: none;
-    width: 260px;
+    width: 240px;
     box-shadow: 0 0 0 100vw rgba(23, 23, 23, 0.4);
   }
 
@@ -870,50 +872,4 @@ dialog textarea {
   .topbar .primary {
     width: 100%;
   }
-  /* Sync with inline SVG sidebar icons & topbar mobile alignment */
-.nav {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--text);
-  padding: 11px 14px;
-  border-radius: 10px;
-  text-align: left;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.nav svg {
-  width: 18px;
-  height: 18px;
-  min-width: 18px;
-  color: var(--primary);
-  flex-shrink: 0;
-}
-
-.nav:hover {
-  background: var(--surface);
-  color: var(--primary);
-}
-
-.nav.active {
-  color: var(--text);
-  background: var(--surface);
-  border-color: var(--border);
-  font-weight: 700;
-}
-  margin-top: 16px;
-}
-.topbar {
-  flex-direction: row;
-  align-items: center;
-}
-
-#exportCsv {
-  margin-top: 16px;
-}
 }
