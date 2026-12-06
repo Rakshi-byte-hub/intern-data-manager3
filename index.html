@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f3f4fb">
+  <meta name="theme-color" content="#FFFFFF">
   <title>Haven | Hotel Management</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,11 +12,36 @@
   <aside class="sidebar">
     <h2>HAVEN <small>HOTEL MANAGEMENT</small></h2>
     <nav>
-      <button type="button" data-view="dashboard" class="nav active">Overview</button>
-      <button type="button" data-view="reservations" class="nav">Reservations</button>
-      <button type="button" data-view="rooms" class="nav">Room Management</button>
-      <button type="button" data-view="guests" class="nav">Guests</button>
-      <button type="button" data-view="housekeeping" class="nav">Housekeeping</button>
+      <button type="button" data-view="dashboard" class="nav active">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        </span>
+        Overview
+      </button>
+      <button type="button" data-view="reservations" class="nav">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        </span>
+        Reservations
+      </button>
+      <button type="button" data-view="rooms" class="nav">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"/><path d="M5 10V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
+        </span>
+        Room Management
+      </button>
+      <button type="button" data-view="guests" class="nav">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </span>
+        Guests
+      </button>
+      <button type="button" data-view="housekeeping" class="nav">
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </span>
+        Housekeeping
+      </button>
     </nav>
     <p class="side-footer">Front Desk · Administrator</p>
   </aside>
@@ -24,36 +49,46 @@
   <main class="main">
     <header class="topbar">
       <!-- Topbar mobile menu -->
-	  <button type="button" class="mobile-menu" id="menuBtn" aria-label="Open menu">☰</button>
+      <button type="button" class="mobile-menu" id="menuBtn" aria-label="Open menu">☰</button>
       <div>
         <p class="muted">HAVEN BOUTIQUE HOTEL</p>
         <h1 id="pageTitle">Overview</h1>
       </div>
-      <button type="button" class="primary" id="newBooking">+ New reservation</button>
     </header>
 
     <!-- DASHBOARD -->
     <section class="view active" id="dashboard">
-      <h2>Good evening, Manager</h2>
-      <p class="muted">Here's what's happening at your property today.</p>
+      <div class="dashboard-header">
+        <h2>Good evening, Manager</h2>
+        <p class="muted">Here's what's happening at your property today.</p>
+        <button type="button" class="primary cta-hero" id="newBooking">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          New reservation &rarr;
+        </button>
+      </div>
 
       <div class="stats">
-        <article class="card">
+        <article class="card stat-card">
           <p>Occupancy</p>
           <h2 id="occupancy">0%</h2>
           <span>Rooms occupied</span>
         </article>
-        <article class="card">
+        <article class="card stat-card">
           <p>Arrivals today</p>
           <h2 id="arrivals">0</h2>
           <span>Expected guests</span>
         </article>
-        <article class="card">
+        <article class="card stat-card">
           <p>Departures today</p>
           <h2 id="departures">0</h2>
           <span>Today's departures</span>
         </article>
-        <article class="card">
+        <article class="card stat-card">
           <p>Today's revenue</p>
           <h2 id="revenue">₹0</h2>
           <span>From reservations</span>
@@ -204,8 +239,7 @@
           <h2>New reservation</h2>
           <p class="muted">Enter the guest and stay details.</p>
         </div>
-        <!-- Inside your dialog popup -->
-		<button type="button" id="closeDialog" class="close-btn" aria-label="Close form">✕</button>
+        <button type="button" id="closeDialog" class="close-btn" aria-label="Close form">✕</button>
       </div>
 
       <label>Guest name
