@@ -908,4 +908,12 @@ dialog textarea {
 }
   margin-top: 16px;
 }
+.topbar {
+  flex-direction: row;
+  align-items: center;
+}
+
+#exportCsv {
+  margin-top: 16px;
+}
 }
