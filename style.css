@@ -1009,6 +1009,55 @@ input:focus, select:focus, textarea:focus {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+  align-items: start;
+}
+
+input[type="file"] {
+  padding: 5px 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button {
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-right: 10px;
+  font: 500 13px Inter, sans-serif;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  border-color: var(--mute);
+}
+
+.file-meta {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.id-preview {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  display: block;
+}
+
+.id-preview-pdf {
+  width: 100%;
+  height: 60vh;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
 }
 
 .fgrid label {
