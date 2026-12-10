@@ -63,7 +63,16 @@
     dirty: "Dirty",
     ooo: "Out of order"
   };
-  const ID_TYPES = ["Passport", "Driving licence", "Voter ID", "PAN", "Government ID"];
+  const ID_TYPES = [
+    "Aadhaar Card",
+    "PAN Card",
+    "Voter ID Card",
+    "Passport",
+    "Driving Licence",
+    "Government-issued Photo ID",
+    "College-issued Photo ID (where accepted)",
+    "Others"
+  ];
 
   /* ---------- 3. State, Seeding & Persistence ---------- */
   function fol(b) {
@@ -126,7 +135,7 @@
         email: name.toLowerCase().replace(" ", ".") + "@" + pick(["gmail.com", "outlook.com", "yahoo.com", "company.com"]),
         city: c[0],
         country: c[1],
-        idType: ind ? pick(["PAN", "Driving licence", "Voter ID"]) : "Passport",
+        idType: ind ? pick(["PAN Card", "Driving Licence", "Voter ID Card"]) : "Passport",
         idNo: ind
           ? `${panPrefix}${1000 + Math.floor(r() * 9000)}${panSuffix}`
           : `P${Math.floor(1e6 + r() * 9e6)}`,
@@ -253,6 +262,64 @@
 
   const hist = [];
   const ui = { rackStart: add(TODAY, -2), resTab: "all", roomF: "all", q: "" };
+  let pendingIdFile = null;
+
+  const fmtBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+  function compressImage(file, maxW = 1200) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.78));
+        };
+        img.onerror = () => resolve("");
+        img.src = reader.result;
+      };
+      reader.onerror = () => resolve("");
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function handleIdFileInput(file, metaEl) {
+    if (!file) {
+      pendingIdFile = null;
+      if (metaEl) metaEl.textContent = "Image or PDF (optional)";
+      return;
+    }
+    const doc = { name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: "" };
+    pendingIdFile = doc;
+    if (metaEl) metaEl.textContent = `Reading ${file.name} (${fmtBytes(file.size)})…`;
+
+    if (file.type.startsWith("image/") && file.size > 500 * 1024) {
+      compressImage(file).then((dataUrl) => {
+        if (pendingIdFile !== doc) return;
+        doc.dataUrl = dataUrl;
+        doc.type = "image/jpeg";
+        if (metaEl) metaEl.textContent = dataUrl ? `${file.name} (compressed for preview)` : `${file.name} (filename saved)`;
+      });
+    } else if (file.size <= 750 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (pendingIdFile !== doc) return;
+        doc.dataUrl = typeof reader.result === "string" ? reader.result : "";
+        if (metaEl) metaEl.textContent = `${file.name} (${fmtBytes(file.size)}) — attached`;
+      };
+      reader.onerror = () => {
+        if (pendingIdFile !== doc) return;
+        if (metaEl) metaEl.textContent = `${file.name} (filename saved)`;
+      };
+      reader.readAsDataURL(file);
+    } else {
+      if (metaEl) metaEl.textContent = `${file.name} (${fmtBytes(file.size)}) — filename saved`;
+    }
+  }
 
   /* ---------- 4. Business Rules ---------- */
   const gst = (id) => S.guests.find((g) => g.id === id) || { id: "", name: "Unknown guest", phone: "", email: "", city: "", country: "", idType: "", idNo: "", vip: false, notes: "" };
@@ -892,6 +959,7 @@
   }
 
   function close() {
+    pendingIdFile = null;
     $("#ov").classList.remove("show");
     $("#pane").innerHTML = "";
   }
@@ -942,8 +1010,9 @@
         <div class="kv">
           <div><span>Phone</span>${esc(g.phone || "–")}</div>
           <div><span>Email</span><span style="color:var(--ink);overflow-wrap:anywhere">${esc(g.email || "–")}</span></div>
-          <div><span>ID</span>${esc([g.idType, g.idNo].filter(Boolean).join(" ") || "Not captured")}</div>
+          <div><span>ID</span>${esc([b.idProofType || g.idType, g.idNo].filter(Boolean).join(" ") || "Not captured")}</div>
           <div><span>From</span>${esc([g.city, g.country].filter(Boolean).join(", ") || "–")}</div>
+          ${(b.idDoc || g.idDoc) ? `<div style="grid-column:1/-1"><span>Uploaded ID</span>${esc((b.idDoc || g.idDoc).name)}${(b.idDoc || g.idDoc).dataUrl ? ` <button type="button" class="btn sm" style="margin-left:8px" data-act="viewid" data-id="${b.id}">View ID</button>` : ""}</div>` : ""}
         </div>
         <p style="margin:10px 0 0"><button type="button" class="btn sm" data-act="g" data-id="${g.id}">Open guest profile</button></p>
       </div>
@@ -981,6 +1050,7 @@
           <div><span>Email</span><span style="overflow-wrap:anywhere">${esc(g.email || "–")}</span></div>
           <div><span>ID</span>${esc([g.idType, g.idNo].filter(Boolean).join(" ") || "Not captured")}</div>
           <div><span>From</span>${esc([g.city, g.country].filter(Boolean).join(", ") || "–")}</div>
+          ${g.idDoc ? `<div style="grid-column:1/-1"><span>Uploaded ID</span>${esc(g.idDoc.name)}${g.idDoc.dataUrl ? ` <button type="button" class="btn sm" style="margin-left:8px" data-act="viewgid" data-id="${g.id}">View ID</button>` : ""}</div>` : ""}
         </div>
       </div>
       <div class="sec">
@@ -1031,6 +1101,7 @@
   }
 
   function mNew(room, date) {
+    pendingIdFile = null;
     const ci = date || TODAY;
     const co = add(ci, 1);
     const type = room && rm(room) ? rm(room).type : "DLX";
@@ -1043,6 +1114,9 @@
           <datalist id="gl">${S.guests.map((g) => `<option value="${esc(g.name)}">`).join("")}</datalist>
           <label>Phone<input id="nf-phone" type="tel" required placeholder="+91 98xxx xxxxx"></label>
           <label>Email<input id="nf-email" type="email" placeholder="name@email.com"></label>
+          <label>ID proof<select id="nf-idtype"><option value="">Select ID proof</option>${ID_TYPES.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></label>
+          <label>Upload ID<input id="nf-idfile" type="file" accept="image/*,.pdf"><span class="file-meta" id="nf-idmeta">Image or PDF (optional)</span></label>
+          <label class="full" id="nf-idother-wrap" style="display:none">Specify ID proof<input id="nf-idother" placeholder="Enter ID proof type"></label>
           <label>Check-in<input id="nf-ci" type="date" value="${ci}" min="${TODAY}" required></label>
           <label>Check-out<input id="nf-co" type="date" value="${co}" required></label>
           <label>Room type<select id="nf-type">${Object.entries(TY).map(([k, t]) => `<option value="${k}" ${k === type ? "selected" : ""}>${t.name}, from ${inr(t.rate)}</option>`).join("")}</select></label>
@@ -1076,7 +1150,7 @@
       `${hdr("Check in " + esc(g.name), `${esc(b.id)}, ${fd(b.ci)} to ${fd(b.co)}`)}
       <form data-form="ci" data-id="${b.id}">
         <div class="fgrid">
-          <label>ID type<select id="ci-t">${ID_TYPES.map((t) => `<option ${t === g.idType ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label>ID type<select id="ci-t">${[...(g.idType && !ID_TYPES.includes(g.idType) ? [g.idType] : []), ...ID_TYPES].map((t) => `<option value="${esc(t)}" ${t === (b.idProofType || g.idType) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label>ID reference<input id="ci-n" required value="${esc(g.idNo)}" placeholder="Document number or reference"></label>
           <label class="full">Room<select id="ci-r">${roomOpts(b.ci, b.co, "", b.room, b.id)}</select></label>
           <p class="full note" style="margin:0">${r.hk === "dirty" ? `<span style="color:var(--warn)">Room ${r.no} is still dirty.</span> Pick another room or ask housekeeping to clear it first.` : `Room ${r.no} is ${HK[r.hk].toLowerCase()}. ${g.country && g.country !== "India" ? "Foreign national: submit Form C within 24 hours." : ""}`}</p>
@@ -1179,6 +1253,26 @@
     );
   }
 
+  function mViewId(doc, subtitle, backAct, backId) {
+    if (!doc || !doc.dataUrl) {
+      toast("No preview stored for this file", false);
+      return;
+    }
+    const isPdf = doc.type === "application/pdf" || doc.name.toLowerCase().endsWith(".pdf");
+    const preview = isPdf
+      ? `<iframe class="id-preview-pdf" src="${doc.dataUrl}" title="${esc(doc.name)}"></iframe>`
+      : `<img class="id-preview" src="${doc.dataUrl}" alt="${esc(doc.name)}">`;
+    open(
+      `${hdr(esc(doc.name), esc(subtitle))}
+      ${preview}
+      <div class="acts" style="margin-top:16px">
+        <a class="btn pri" href="${doc.dataUrl}" download="${esc(doc.name)}">Download file</a>
+        <button type="button" class="btn ghost" data-act="${backAct}" data-id="${esc(backId)}">Back</button>
+      </div>`,
+      "modal"
+    );
+  }
+
   /* ---------- 7. Hash Router & Document-Level Event Delegation ---------- */
   const V = {
     dashboard: vDashboard,
@@ -1236,7 +1330,16 @@
       }, next === "dirty" ? `Room ${r.no} sent for cleaning` : `Room ${r.no} marked clean`);
       dBooking(id);
     }
-    else if (a === "go") location.hash = t.dataset.h;
+    else if (a === "viewid") {
+      const b = bk(id);
+      if (!b) return;
+      const g = gst(b.guest);
+      mViewId(b.idDoc || g.idDoc, `${g.name} · ${b.idProofType || g.idType || "ID proof"}`, "bk", b.id);
+    } else if (a === "viewgid") {
+      const g = gst(id);
+      if (!g.id) return;
+      mViewId(g.idDoc, `${g.name} · ${g.idType || "ID proof"}`, "g", g.id);
+    } else if (a === "go") location.hash = t.dataset.h;
     else if (a === "cancel") mConfirm(`Cancel ${id}?`, "The room is released for these dates. Any advance stays on the folio for refund.", "docancel", id, "Cancel booking");
     else if (a === "docancel") {
       close();
@@ -1314,7 +1417,18 @@
       if (g) {
         $("#nf-phone").value = g.phone;
         $("#nf-email").value = g.email;
+        if (g.idType && ID_TYPES.includes(g.idType)) {
+          $("#nf-idtype").value = g.idType;
+          $("#nf-idother-wrap").style.display = g.idType === "Others" ? "" : "none";
+        }
       }
+    }
+    if (t.id === "nf-idtype") {
+      const wrap = $("#nf-idother-wrap");
+      if (wrap) wrap.style.display = t.value === "Others" ? "" : "none";
+    }
+    if (t.id === "nf-idfile") {
+      handleIdFileInput(t.files && t.files[0], $("#nf-idmeta"));
     }
     if (["nf-ci", "nf-co", "nf-type"].includes(t.id)) {
       if (t.id === "nf-ci" && !($("#nf-co").value > t.value)) {
@@ -1379,6 +1493,10 @@
         return;
       }
 
+      const rawIdType = v("#nf-idtype");
+      const idProofType = rawIdType === "Others" ? (v("#nf-idother") || "Others") : rawIdType;
+      const uploadedDoc = pendingIdFile ? { ...pendingIdFile } : null;
+
       close();
       mutate(() => {
         let g = S.guests.find((x) => x.name.toLowerCase() === name.toLowerCase());
@@ -1390,12 +1508,16 @@
             email: v("#nf-email"),
             city: "",
             country: "India",
-            idType: "PAN",
+            idType: idProofType || "",
             idNo: "",
+            idDoc: uploadedDoc,
             vip: false,
             notes: ""
           };
           S.guests.push(g);
+        } else {
+          if (idProofType) g.idType = idProofType;
+          if (uploadedDoc) g.idDoc = uploadedDoc;
         }
         const b = {
           id: "HV" + S.seq++,
@@ -1411,6 +1533,8 @@
           payments: [],
           extras: [],
           note: v("#nf-note"),
+          idProofType,
+          idDoc: uploadedDoc,
           created: TODAY,
           inAt: "",
           outAt: ""
