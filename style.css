@@ -1481,3 +1481,83 @@ input[type="file"]::file-selector-button:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* =========================================================
+   10. PRINTABLE GST INVOICE & SPLIT RECEIPT
+   ========================================================= */
+.inv-sheet {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  background: var(--card);
+  display: grid;
+  gap: 16px;
+}
+
+.inv-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+
+.inv-brand {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.inv-brand img {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex: none;
+}
+
+.inv-meta {
+  text-align: right;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.inv-meta b {
+  display: block;
+  font: 600 15px 'Inter Tight', sans-serif;
+  color: var(--ink);
+}
+
+@media print {
+  body {
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111316 !important;
+  }
+  .app,
+  #toast,
+  .login-gate,
+  #ov .dh,
+  #ov .acts {
+    display: none !important;
+  }
+  #ov {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+  }
+  #pane.modal {
+    position: static !important;
+    transform: none !important;
+    width: 100% !important;
+    max-height: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .inv-sheet {
+    border: 0 !important;
+    padding: 0 !important;
+  }
+}
