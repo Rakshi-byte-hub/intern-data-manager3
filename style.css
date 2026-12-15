@@ -1247,12 +1247,51 @@ input[type="file"]::file-selector-button:hover {
   align-items: center;
 }
 
-.login-head img,
-#brandLogo img {
-  width: 34px;
-  height: 34px;
+.login-head.centered {
+  flex-direction: column;
+  text-align: center;
+  gap: 8px;
+}
+
+.login-logo {
+  height: 124px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.login-head img:not(.login-logo) {
+  width: 52px;
+  height: 52px;
   border-radius: 9px;
-  object-fit: cover;
+  object-fit: contain;
+  display: block;
+}
+
+#brandLogo img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  display: block;
+  flex: none;
+}
+
+.settings-logo-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.settings-logo-preview img {
+  height: 56px;
+  width: auto;
+  max-width: 96px;
+  object-fit: contain;
   display: block;
 }
 
@@ -1510,11 +1549,12 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .inv-brand img {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  object-fit: cover;
+  height: 76px;
+  width: auto;
+  max-width: 90px;
+  object-fit: contain;
   flex: none;
+  display: block;
 }
 
 .inv-meta {
