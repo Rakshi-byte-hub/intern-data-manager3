@@ -388,7 +388,7 @@
   }
   S.settings = { ...DEFAULT_SETTINGS, ...(S.settings || {}), tax: { ...DEFAULT_SETTINGS.tax, ...(S.settings?.tax || {}) } };
   if (!Array.isArray(S.staff) || !S.staff.length) S.staff = JSON.parse(JSON.stringify(DEFAULT_STAFF));
-  if (!S.cashDrawer) S.cashDrawer = { date: TODAY, openingFloat: 5000 };
+  if (!S.cashDrawer) S.cashDrawer = { date: TODAY, openingFloat: 5000 }; else S.cashDrawer.date = TODAY;
   if (!Array.isArray(S.shiftCloses)) S.shiftCloses = [];
   if (!Array.isArray(S.nightAudits)) S.nightAudits = [];
   if (!Array.isArray(S.auditLog)) S.auditLog = [];
@@ -698,7 +698,7 @@
         <div class="login-head">
           ${logoHtml()}
           <div>
-            <b style="font:600 18px/1.1 'Inter Tight',sans-serif;display:block">${esc(S.settings.hotelName)}</b>
+            <b id="loginTitle" style="font:600 18px/1.1 'Inter Tight',sans-serif;display:block">${esc(S.settings.hotelName)}</b>
             <span class="mute" style="font-size:13px">Staff sign-in · Select your profile</span>
           </div>
         </div>
@@ -1579,7 +1579,7 @@
         ? `<button type="button" class="btn" data-act="clean" data-id="${b.id}">${r.hk === "dirty" ? "Mark clean" : "Cleaning"}</button>`
         : "";
 
-    const splitBtn = `<button type="button" class="btn" data-act="split" data-id="${b.id}">${b.splits ? "View split bill" : "Split bill"}</button>`;
+    const splitBtn = `<button type="button" class="btn" data-act="split" data-id="${b.id}">${b.splits ? "Edit split bill" : "Split bill"}</button><button type="button" class="btn" data-act="invoice" data-id="${b.id}">Print invoice</button>`;
 
     const acts =
       (b.status === "reserved"
@@ -1670,6 +1670,21 @@
             <tr class="t"><td>${f.bal < 0 ? "Credit / Refund due" : "Balance"}</td><td class="num" ${f.bal > 0 ? 'style="color:var(--warn)"' : ""}>${inr(Math.abs(f.bal))}</td></tr>
           </tbody>
         </table>
+        ${
+          b.splits && Array.isArray(b.splits.shares)
+            ? `<div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+                <div class="mute" style="font-size:12px;margin-bottom:6px">Split folios (${b.splits.shares.length})</div>
+                ${b.splits.shares
+                  .map(
+                    (sh) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0">
+                      <span><b>${esc(sh.payer)}</b>${sh.gstin ? ` <span class="mute">(${esc(sh.gstin)})</span>` : ""} · <span class="mute">${esc(sh.label)}</span></span>
+                      <span class="num">${inr(sh.amount)} <span class="mute">(bal ${inr(Math.max(0, sh.amount - sh.paid))})</span></span>
+                    </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
       </div>
       ${acts ? `<div class="acts">${acts}</div>` : ""}`);
   }
@@ -1865,6 +1880,7 @@
           <label>Email<input id="ed-email" type="email" value="${esc(g.email)}"></label>
           <label>ID proof<select id="ed-idtype"><option value="">Select ID proof</option>${allIdOpts.map((t) => `<option value="${esc(t)}" ${t === curIdType ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label>Replace ID file<input id="ed-idfile" type="file" accept="image/*,.pdf"><span class="file-meta" id="ed-idmeta">${(b.idDoc || g.idDoc) ? `Current: ${esc((b.idDoc || g.idDoc).name)}` : "Image or PDF (optional)"}</span></label>
+          <label class="full" id="ed-idother-wrap" style="${curIdType === "Others" ? "" : "display:none"}">Specify ID proof<input id="ed-idother" placeholder="Enter ID proof type"></label>
           <label>Check-in<input id="ed-ci" type="date" value="${b.ci}" ${b.status === "in" ? "readonly" : ""} required></label>
           <label>Check-out<input id="ed-co" type="date" value="${b.co}" min="${add(b.ci, 1)}" required></label>
           <label>Room type<select id="ed-type">${Object.entries(TY).map(([k, t]) => `<option value="${k}" ${k === curType ? "selected" : ""}>${esc(t.name)}, ${inr(t.rate)}</option>`).join("")}</select></label>
@@ -2034,7 +2050,7 @@
     const b = bk(id);
     if (!b) return;
     const g = gst(b.guest);
-    const minCo = b.status === "in" ? add(Math.max(TODAY, b.ci) === TODAY ? TODAY : b.ci, 1) : add(b.ci, 1);
+    const minCo = b.status === "in" && TODAY > b.ci ? TODAY : add(b.ci, 1);
 
     open(
       `${hdr("Extend or shorten stay", `${esc(g.name)} · Room ${esc(b.room)}`)}
@@ -2312,11 +2328,7 @@
     const cm = shiftCashMetrics();
     const existing = S.nightAudits.find((a) => a.date === TODAY);
 
-    open(
-      `${hdr("Night audit · " + fd(TODAY), existing ? `Closed by ${esc(existing.by)} at ${esc(existing.at)}` : "Pre-close reconciliation")}`,
-      "modal"
-    );
-    $("#pane").innerHTML = `
+    open(`
       ${hdr("Night audit · " + fd(TODAY), existing ? `Closed by ${esc(existing.by)} at ${esc(existing.at)}` : "Pre-close reconciliation")}
       <div class="sec" style="border-top:0;padding-top:0">
         <h3>1. Unarrived reservations due today (${unarrived.length})</h3>
@@ -2366,34 +2378,62 @@
       <div class="acts">
         <button type="button" class="btn pri" data-act="runnightaudit">${existing ? "Re-post & update night audit" : "Post & close night audit"}</button>
         <button type="button" class="btn ghost" data-act="close">Close</button>
-      </div>`;
+      </div>`, "modal");
   }
 
   const effCo = (b) => (b.co > TODAY && TODAY > b.ci ? TODAY : b.co);
+
+  function updateCoSummary(b) {
+    const lateChecked = Boolean($("#co-late")?.checked);
+    const lateFee = lateChecked ? Math.max(0, +($("#co-late-amt")?.value || 0)) : 0;
+    const extras = lateFee > 0 ? [...b.extras, { item: "Late check-out", amt: lateFee, at: TODAY }] : b.extras;
+    const f = fol({ ...b, co: effCo(b), extras });
+    const sumEl = $("#co-sum");
+    if (sumEl) {
+      sumEl.innerHTML = `
+        <div><span>Room and charges</span><span class="num">${inr(f.room + f.ex)}</span></div>
+        <div><span>GST</span><span class="num">${inr(f.tax)}</span></div>
+        <div><span>Paid</span><span class="num">${inr(-f.paid)}</span></div>
+        <div class="tot"><span>${f.bal < 0 ? "Refund due" : "Balance to settle"}</span><span class="num">${inr(Math.abs(f.bal))}</span></div>`;
+    }
+    const payWrap = $("#co-pay-wrap");
+    if (payWrap) {
+      payWrap.style.display = f.bal !== 0 ? "" : "none";
+      const lbl = $("#co-a-lbl");
+      if (lbl) lbl.textContent = f.bal < 0 ? "Refund (₹)" : "Amount received (₹)";
+      const inp = $("#co-a");
+      if (inp) inp.value = Math.abs(f.bal);
+    }
+    const settledMsg = $("#co-settled-msg");
+    if (settledMsg) settledMsg.style.display = f.bal === 0 ? "" : "none";
+  }
 
   function mCheckout(id) {
     const b = bk(id);
     if (!b) return;
     const g = gst(b.guest);
-    const f = fol({ ...b, co: effCo(b) });
+    const isLate = now() > (S.settings.checkOutTime || "11:00");
+    const defaultLate = Number(S.settings.lateCheckOutFee ?? 2000);
     open(
       `${hdr("Check out room " + esc(b.room), `${esc(g.name)}, ${esc(b.id)}`)}
       <form data-form="co" data-id="${b.id}">
-        ${effCo(b) !== b.co ? `<p class="note">Early departure: charged for ${f.n} night${f.n > 1 ? "s" : ""} instead of ${diff(b.ci, b.co)}.</p>` : ""}
-        <div class="sum" style="margin-bottom:16px">
-          <div><span>Room and charges</span><span class="num">${inr(f.room + f.ex)}</span></div>
-          <div><span>GST</span><span class="num">${inr(f.tax)}</span></div>
-          <div><span>Paid</span><span class="num">${inr(-f.paid)}</span></div>
-          <div class="tot"><span>${f.bal < 0 ? "Refund due" : "Balance to settle"}</span><span class="num">${inr(Math.abs(f.bal))}</span></div>
+        ${effCo(b) !== b.co ? `<p class="note">Early departure: charged for ${Math.max(1, diff(b.ci, effCo(b)))} night(s) instead of ${diff(b.ci, b.co)}.</p>` : ""}
+        <div class="fgrid" style="margin-bottom:14px">
+          <label class="full" style="flex-direction:row;align-items:center;gap:10px;color:var(--ink);cursor:pointer">
+            <input type="checkbox" id="co-late" ${isLate ? "checked" : ""} style="width:18px;min-height:18px;margin:0">
+            <span>Apply late check-out fee (std ${esc(S.settings.checkOutTime || "11:00")}, now ${now()})</span>
+          </label>
+          <label class="full" id="co-late-wrap" style="${isLate ? "" : "display:none"}">
+            Late check-out charge (₹, +${Number(S.settings.tax.extraPct ?? 18)}% GST)
+            <input id="co-late-amt" type="number" min="0" step="50" value="${defaultLate}">
+          </label>
         </div>
-        ${
-          f.bal !== 0
-            ? `<div class="fgrid">
-                <label>${f.bal < 0 ? "Refund" : "Amount received"} (₹)<input id="co-a" type="number" value="${Math.abs(f.bal)}" min="0"></label>
-                <label>Method<select id="co-m">${METH.filter((m) => m !== "OTA prepaid").map((m) => `<option>${m}</option>`).join("")}</select></label>
-              </div>`
-            : '<p class="mute">Folio is settled.</p>'
-        }
+        <div class="sum" id="co-sum" style="margin-bottom:16px"></div>
+        <div class="fgrid" id="co-pay-wrap">
+          <label><span id="co-a-lbl">Amount received (₹)</span><input id="co-a" type="number" value="0" min="0"></label>
+          <label>Method<select id="co-m">${METH.filter((m) => m !== "OTA prepaid").map((m) => `<option>${m}</option>`).join("")}</select></label>
+        </div>
+        <p class="mute" id="co-settled-msg" style="display:none">Folio is settled.</p>
         <p class="err" id="co-err"></p>
         <div class="acts">
           <button type="submit" class="btn pri">Settle and check out</button>
@@ -2402,6 +2442,7 @@
       </form>`,
       "modal"
     );
+    updateCoSummary(b);
   }
 
   function mChg(id) {
@@ -2454,6 +2495,93 @@
       "modal"
     );
   }
+
+  function mInvoice(id) {
+    const b = bk(id);
+    if (!b) return;
+    const TY = getTY();
+    const g = gst(b.guest);
+    const r = rm(b.room);
+    const f = fol(b);
+    const cfg = S.settings;
+
+    const discRows = (b.discounts || [])
+      .map((d) => {
+        const amt = d.type === "pct" ? Math.round((f.grossRoom * Number(d.val || 0)) / 100) : Math.round(Number(d.val || 0));
+        return `<tr><td>Discount (${d.type === "pct" ? `${d.val}%` : inr(d.val)}) — ${esc(d.reason)}</td><td class="num">${inr(-amt)}</td></tr>`;
+      })
+      .join("");
+
+    open(
+      `${hdr("Tax Invoice · " + esc(b.id), "Print-ready GST folio")}
+      <div class="inv-sheet">
+        <div class="inv-top">
+          <div class="inv-brand">
+            ${logoHtml()}
+            <div>
+              <b style="font:600 18px/1.15 'Inter Tight',sans-serif;display:block">${esc(cfg.hotelName)}</b>
+              <div class="mute" style="font-size:13px">${esc(cfg.address || "")}</div>
+              <div class="mute" style="font-size:13px">${esc([cfg.phone, cfg.email].filter(Boolean).join(" · "))}</div>
+              <div style="font-size:13px;margin-top:4px"><b>GSTIN:</b> ${esc(cfg.gstin || "–")}</div>
+            </div>
+          </div>
+          <div class="inv-meta">
+            <b>TAX INVOICE</b>
+            <div>Invoice #INV-${esc(b.id)}</div>
+            <div>Date: ${fd(TODAY)}, ${TODAY.slice(0, 4)}</div>
+            <div>Status: ${esc(b.status.toUpperCase())}</div>
+          </div>
+        </div>
+
+        <div class="kv">
+          <div><span>Billed to</span><b>${esc(g.name)}</b><div class="mute" style="font-size:13px">${esc([g.phone, g.email].filter(Boolean).join(" · "))}</div></div>
+          <div><span>Stay details</span>Room ${esc(b.room)}${r && TY[r.type] ? ` (${esc(TY[r.type].name)})` : ""}<div class="mute" style="font-size:13px">${fd(b.ci)} to ${fd(b.co)} · ${f.n} night${f.n > 1 ? "s" : ""}</div></div>
+        </div>
+
+        <table class="fol">
+          <tbody>
+            ${
+              b.status === "cancelled" || b.status === "noshow"
+                ? `<tr><td>${b.status === "noshow" ? "No-show" : "Cancellation"} retention fee</td><td class="num">${inr(f.penaltyFee)}</td></tr>`
+                : `<tr><td>Room tariff (${inr(b.rate)} × ${f.n} night${f.n > 1 ? "s" : ""})</td><td class="num">${inr(f.grossRoom)}</td></tr>${discRows}`
+            }
+            ${b.extras.map((e) => `<tr><td>${esc(e.item)} (${fd(e.at)})</td><td class="num">${inr(e.amt)}</td></tr>`).join("")}
+            <tr><td>GST (Room ${Math.round(f.tr * 100)}%${f.ex || f.penaltyFee ? `, Services ${Math.round(f.er * 100)}%` : ""})</td><td class="num">${inr(f.tax)}</td></tr>
+            <tr class="t"><td>Grand Total</td><td class="num">${inr(f.tot)}</td></tr>
+            <tr><td class="mute">Total Paid (net of refunds)</td><td class="num mute">${inr(-f.paid)}</td></tr>
+            <tr class="t"><td>${f.bal < 0 ? "Refund Due" : "Balance Due"}</td><td class="num">${inr(Math.abs(f.bal))}</td></tr>
+          </tbody>
+        </table>
+
+        ${
+          b.splits && Array.isArray(b.splits.shares)
+            ? `<div style="border-top:1px solid var(--line);padding-top:12px">
+                <b style="font-size:13px;display:block;margin-bottom:6px">Split Folio Breakdown</b>
+                <table class="fol">
+                  <tbody>
+                    ${b.splits.shares
+                      .map(
+                        (sh) => `<tr>
+                          <td>${esc(sh.label)} — <b>${esc(sh.payer)}</b>${sh.gstin ? ` (GSTIN: ${esc(sh.gstin)})` : ""}</td>
+                          <td class="num">${inr(sh.amount)} <span class="mute">· Paid ${inr(sh.paid)}</span></td>
+                        </tr>`
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>`
+            : ""
+        }
+        <p class="note" style="margin:0">Computer-generated folio from ${esc(cfg.hotelName)}. Check-in ${esc(cfg.checkInTime)} · Check-out ${esc(cfg.checkOutTime)}.</p>
+      </div>
+      <div class="acts" style="margin-top:16px">
+        <button type="button" class="btn pri" data-act="printinv">Print / Save PDF</button>
+        <button type="button" class="btn ghost" data-act="bk" data-id="${b.id}">Back to booking</button>
+      </div>`,
+      "modal"
+    );
+  }
+
 
   /* =========================================================
      10. HASH ROUTER & DOCUMENT-LEVEL EVENT DELEGATION
@@ -2548,6 +2676,8 @@
       dBooking(id);
     } else if (a === "refund") mRefund(id);
     else if (a === "split") mSplitBill(id);
+    else if (a === "invoice") mInvoice(id);
+    else if (a === "printinv") window.print();
     else if (a === "shiftclose") mShiftClose();
     else if (a === "nightaudit") mNightAudit();
     else if (a === "runnightaudit") {
@@ -2780,6 +2910,12 @@
       const wrap = $("#ci-early-fee-wrap");
       if (wrap) wrap.style.display = t.checked ? "" : "none";
     }
+    if (t.id === "co-late") {
+      const wrap = $("#co-late-wrap");
+      if (wrap) wrap.style.display = t.checked ? "" : "none";
+      const b = bk(t.closest("form")?.dataset.id);
+      if (b) updateCoSummary(b);
+    }
     if (t.id === "cn-preset") {
       $("#cn-fee").value = t.value;
     }
@@ -2800,6 +2936,10 @@
     }
     if (t.id === "nf-idfile") {
       handleIdFileInput(t.files && t.files[0], $("#nf-idmeta"));
+    }
+    if (t.id === "ed-idtype") {
+      const wrap = $("#ed-idother-wrap");
+      if (wrap) wrap.style.display = t.value === "Others" ? "" : "none";
     }
     if (t.id === "ed-idfile") {
       handleIdFileInput(t.files && t.files[0], $("#ed-idmeta"));
@@ -2890,6 +3030,10 @@
     if (e.target.id === "ed-rate") {
       const b = bk(e.target.closest("form")?.dataset.id);
       if (b) edSum(b);
+    }
+    if (e.target.id === "co-late-amt") {
+      const b = bk(e.target.closest("form")?.dataset.id);
+      if (b) updateCoSummary(b);
     }
     if (e.target.id === "q") {
       ui.q = e.target.value;
@@ -3123,8 +3267,10 @@
         $("#ed-err").textContent = `Room ${room} is not available for ${fd(ci)} to ${fd(co)}.`;
         return;
       }
-      const idProofType = v("#ed-idtype");
+      const rawEdIdType = v("#ed-idtype");
+      const idProofType = rawEdIdType === "Others" ? (v("#ed-idother") || "Others") : rawEdIdType;
       const uploadedDoc = pendingIdFile ? { ...pendingIdFile } : b.idDoc;
+      const prevRoomNo = b.room;
 
       close();
       mutate(() => {
@@ -3135,6 +3281,10 @@
           g.email = v("#ed-email");
           if (idProofType) g.idType = idProofType;
           if (uploadedDoc) g.idDoc = uploadedDoc;
+        }
+        if (b.status === "in" && prevRoomNo !== room) {
+          const oldR = rm(prevRoomNo);
+          if (oldR && oldR.hk !== "ooo") oldR.hk = "dirty";
         }
         b.ci = ci;
         b.co = co;
@@ -3488,7 +3638,10 @@
     /* --- Check-out --- */
     if (f.dataset.form === "co") {
       const b = bk(id);
-      const ff = fol({ ...b, co: effCo(b) });
+      const addLate = !!vals["#co-late"];
+      const lateFee = addLate ? Math.max(0, +v("#co-late-amt") || 0) : 0;
+      const effExtras = lateFee > 0 ? [...b.extras, { item: "Late check-out", amt: lateFee, at: TODAY }] : b.extras;
+      const ff = fol({ ...b, co: effCo(b), extras: effExtras });
       const amt = +v("#co-a") || 0;
       if (ff.bal > 0 && amt < ff.bal) {
         $("#co-err").textContent = `Collect the full balance of ${inr(ff.bal)} before check-out.`;
@@ -3497,13 +3650,14 @@
       close();
       mutate(() => {
         b.co = effCo(b);
+        if (lateFee > 0) b.extras.push({ item: "Late check-out", amt: lateFee, at: TODAY });
         if (ff.bal > 0) b.payments.push({ amt, kind: "payment", method: v("#co-m"), at: TODAY, ref: "Settlement" });
         if (ff.bal < 0) b.payments.push({ amt: -amt, kind: "refund", method: v("#co-m"), reason: "Check-out credit refund", at: TODAY, ref: "" });
         b.status = "out";
         b.outAt = `${TODAY} ${now()}`;
         const r = rm(b.room);
         if (r && r.hk !== "ooo") r.hk = "dirty";
-      }, `Room ${b.room} checked out and sent to housekeeping`);
+      }, `Room ${b.room} checked out and sent to housekeeping${lateFee > 0 ? ` (+${inr(lateFee)} late check-out)` : ""}`);
     }
 
     /* --- Add Charge --- */
