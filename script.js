@@ -402,9 +402,14 @@
   let selectedLoginId = S.staff[0]?.id || "";
 
   const currentUser = () => S.staff.find((u) => u.id === currentStaffId && u.active !== false) || null;
+  // Master switch: false grants every signed-in staff category full Owner-level access.
+  // Flip to true whenever you want to re-enable Owner / Front Desk / Housekeeping restrictions.
+  const ENFORCE_ROLE_RESTRICTIONS = false;
   const isOwner = () => currentUser()?.role === "owner";
-  const isFrontDeskOrOwner = () => ["owner", "frontdesk"].includes(currentUser()?.role);
-  const isHousekeeping = () => currentUser()?.role === "housekeeping";
+  const hasOwnerAccess = () => Boolean(currentUser()) && (!ENFORCE_ROLE_RESTRICTIONS || isOwner());
+  const isFrontDeskOrOwner = () => Boolean(currentUser()) && (!ENFORCE_ROLE_RESTRICTIONS || ["owner", "frontdesk"].includes(currentUser()?.role));
+  const isHousekeeping = () => ENFORCE_ROLE_RESTRICTIONS && currentUser()?.role === "housekeeping";
+  const canAccessSettings = () => hasOwnerAccess();
 
   const save = () => {
     try {
@@ -652,7 +657,10 @@
         sf.innerHTML = `<div class="user-box">
           <div class="u-row">
             <div><b>${esc(u.name)}</b><span>${esc(ROLE_LABELS[u.role])}</span></div>
-            <button type="button" class="btn sm" data-act="logout">Switch</button>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn sm ghost" data-act="mypin" title="Change your PIN">PIN</button>
+              <button type="button" class="btn sm" data-act="logout">Switch</button>
+            </div>
           </div>
           <div style="font-size:12px">${esc(S.settings.hotelName)} · Local storage</div>
         </div>`;
@@ -668,12 +676,12 @@
         a.style.display = "none";
         return;
       }
-      if (u.role === "owner") a.style.display = "";
-      else if (u.role === "frontdesk") a.style.display = r === "settings" ? "none" : "";
-      else a.style.display = ["dashboard", "rooms"].includes(r) ? "" : "none";
+      if (hasOwnerAccess()) a.style.display = "";
+      else if (u.role === "frontdesk") a.style.display = r === "settings" && !canAccessSettings() ? "none" : "";
+      else a.style.display = ["dashboard", "rooms"].includes(r) || (r === "settings" && canAccessSettings()) ? "" : "none";
     });
 
-    const hkMode = !u || u.role === "housekeeping";
+    const hkMode = !u || isHousekeeping();
     if ($("#topSearchWrap")) $("#topSearchWrap").style.display = hkMode ? "none" : "";
     if ($("#btnGroupNew")) $("#btnGroupNew").style.display = hkMode ? "none" : "";
     if ($("#btnNewRes")) $("#btnNewRes").style.display = hkMode ? "none" : "";
@@ -1341,7 +1349,7 @@
             <div class="head-acts">
               <button type="button" class="btn sm" data-act="csv">Export CSV</button>
               <button type="button" class="btn sm" data-act="copy">Copy JSON</button>
-              ${isOwner() ? '<button type="button" class="btn sm danger" data-act="reset">Reset sample data</button>' : ""}
+              ${hasOwnerAccess() ? '<button type="button" class="btn sm danger" data-act="reset">Reset sample data</button>' : ""}
             </div>
           </div>
           ${
@@ -1359,10 +1367,10 @@
   }
 
   /* =========================================================
-     8. SETTINGS VIEW (OWNER / MANAGER ONLY)
+     8. SETTINGS VIEW
      ========================================================= */
   function vSettings() {
-    if (!isOwner()) {
+    if (!canAccessSettings()) {
       return `<div class="panel"><h2>Owner / Manager access required</h2><p class="mute">Switch to an Owner / Manager account to edit hotel settings.</p></div>`;
     }
     const cfg = S.settings;
@@ -1432,43 +1440,58 @@
           </form>
         </section>
 
-        <section class="panel">
+        <section class="panel wide">
           <h2>Staff Logins &amp; Roles</h2>
+          <p class="note" style="margin-top:0">PINs are masked for privacy. Deactivating a staff member blocks sign-in while preserving their past shifts and audit history.</p>
           <div class="scroll">
             <table class="tbl">
-              <thead><tr><th>Name</th><th>Role</th><th>PIN</th><th></th></tr></thead>
+              <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>PIN</th><th class="num">Actions</th></tr></thead>
               <tbody>
                 ${S.staff
-                  .map(
-                    (st) => `<tr>
-                      <td><b>${esc(st.name)}</b></td>
+                  .map((st) => {
+                    const isSelf = st.id === currentStaffId;
+                    const active = st.active !== false;
+                    const maskedPin = "•".repeat(Math.max(4, String(st.pin || "").length));
+                    return `<tr style="${active ? "" : "opacity:0.65"}">
+                      <td><b>${esc(st.name)}</b>${isSelf ? ' <span class="mute" style="font-size:12px">(You)</span>' : ""}</td>
                       <td>
-                        <select data-act="staffrole" data-id="${st.id}" style="min-height:34px;font-size:13px">
+                        <select data-act="staffrole" data-id="${st.id}" ${!active ? "disabled" : ""} style="min-height:34px;font-size:13px;min-width:150px">
                           ${Object.entries(ROLE_LABELS)
                             .map(([rk, rl]) => `<option value="${rk}" ${st.role === rk ? "selected" : ""}>${rl}</option>`)
                             .join("")}
                         </select>
                       </td>
-                      <td class="nw"><code>${esc(st.pin)}</code></td>
-                      <td class="num">${
-                        S.staff.length > 1 && st.id !== currentStaffId
-                          ? `<button type="button" class="btn sm danger" data-act="delstaff" data-id="${st.id}">Remove</button>`
-                          : '<span class="mute" style="font-size:12px">Active</span>'
-                      }</td>
-                    </tr>`
-                  )
+                      <td class="nw"><span class="pill ${active ? "p-reserved" : "p-out"}">${active ? "Active" : "Inactive"}</span></td>
+                      <td class="nw"><code>${maskedPin}</code></td>
+                      <td class="num nw">
+                        <div style="display:inline-flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+                          <button type="button" class="btn sm" data-act="resetpin" data-id="${st.id}">Reset PIN</button>
+                          ${
+                            !isSelf
+                              ? `<button type="button" class="btn sm" data-act="togglestaff" data-id="${st.id}">${active ? "Deactivate" : "Reactivate"}</button>`
+                              : ""
+                          }
+                          ${
+                            S.staff.length > 1 && !isSelf
+                              ? `<button type="button" class="btn sm danger" data-act="delstaff" data-id="${st.id}">Remove</button>`
+                              : ""
+                          }
+                        </div>
+                      </td>
+                    </tr>`;
+                  })
                   .join("")}
               </tbody>
             </table>
           </div>
-          <form class="inline-add" data-form="add-staff" style="margin-top:12px;flex-wrap:wrap">
-            <input id="st-name" placeholder="Staff name" required style="flex:1.4">
-            <select id="st-role" style="flex:1.1">
+          <form class="inline-add" data-form="add-staff" style="margin-top:14px;flex-wrap:wrap">
+            <input id="st-name" placeholder="Staff name" required style="flex:1.4;min-width:160px">
+            <select id="st-role" style="flex:1.1;min-width:150px">
               <option value="frontdesk">Front Desk</option>
               <option value="housekeeping">Housekeeping</option>
               <option value="owner">Owner / Manager</option>
             </select>
-            <input id="st-pin" inputmode="numeric" maxlength="6" placeholder="PIN" required style="width:86px;flex:none">
+            <input id="st-pin" type="password" inputmode="numeric" minlength="4" maxlength="6" pattern="[0-9]{4,6}" placeholder="4–6 digit PIN" required autocomplete="new-password" style="width:130px;flex:none">
             <button type="submit" class="btn pri sm">Add staff</button>
           </form>
         </section>
@@ -1609,7 +1632,7 @@
       .map((d, idx) => {
         const amt = d.type === "pct" ? Math.round((f.grossRoom * Number(d.val || 0)) / 100) : Math.round(Number(d.val || 0));
         return `<tr>
-          <td>Discount (${d.type === "pct" ? `${d.val}%` : inr(d.val)}) · ${esc(d.reason)} <span class="mute">by ${esc(d.approvedBy)}</span>${isOwner() ? ` <button type="button" class="btn sm ghost" style="min-height:24px;padding:0 6px;color:var(--warn)" data-act="deldisc" data-id="${b.id}" data-idx="${idx}" title="Remove discount">×</button>` : ""}</td>
+          <td>Discount (${d.type === "pct" ? `${d.val}%` : inr(d.val)}) · ${esc(d.reason)} <span class="mute">by ${esc(d.approvedBy)}</span>${hasOwnerAccess() ? ` <button type="button" class="btn sm ghost" style="min-height:24px;padding:0 6px;color:var(--warn)" data-act="deldisc" data-id="${b.id}" data-idx="${idx}" title="Remove discount">×</button>` : ""}</td>
           <td class="num" style="color:var(--acc)">${inr(-amt)}</td>
         </tr>`;
       })
@@ -2094,7 +2117,8 @@
     if (!b) return;
     const f = fol(b);
     const owners = S.staff.filter((s) => s.role === "owner" && s.active !== false);
-    const mgrLoggedIn = isOwner();
+    const mgrLoggedIn = hasOwnerAccess();
+    const u = currentUser();
 
     open(
       `${hdr("Add discount", `${esc(b.id)} · Gross room tariff ${inr(f.grossRoom)}`)}
@@ -2110,7 +2134,7 @@
           <label class="full">Reason (required)<input id="dc-reason" required placeholder="e.g. Corporate rate, repeat guest courtesy, service recovery"></label>
           ${
             mgrLoggedIn
-              ? `<p class="full note" style="margin:0">Authorized directly by <b>${esc(currentUser().name)}</b> (Owner / Manager).</p>`
+              ? `<p class="full note" style="margin:0">Authorized directly by <b>${esc(u.name)}</b> (${esc(ROLE_LABELS[u.role])}).</p>`
               : `<label>Approving manager
                   <select id="dc-mgr">
                     ${owners.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join("")}
@@ -2464,6 +2488,48 @@
     );
   }
 
+  function mResetPin(id) {
+    if (!canAccessSettings()) return;
+    const st = S.staff.find((s) => s.id === id);
+    if (!st) return;
+    open(
+      `${hdr("Reset PIN · " + esc(st.name), `${ROLE_LABELS[st.role]} · ${st.active !== false ? "Active" : "Inactive"}`)}
+      <form data-form="resetpin" data-id="${st.id}">
+        <div class="fgrid">
+          <label>New PIN (4–6 digits)<input id="rp-new" type="password" inputmode="numeric" minlength="4" maxlength="6" required autocomplete="new-password" placeholder="Enter new PIN"></label>
+          <label>Confirm new PIN<input id="rp-conf" type="password" inputmode="numeric" minlength="4" maxlength="6" required autocomplete="new-password" placeholder="Re-enter PIN"></label>
+        </div>
+        <p class="err" id="rp-err"></p>
+        <div class="acts">
+          <button type="submit" class="btn pri">Update PIN</button>
+          <button type="button" class="btn ghost" data-act="close">Cancel</button>
+        </div>
+      </form>`,
+      "modal"
+    );
+  }
+
+  function mChangeMyPin() {
+    const u = currentUser();
+    if (!u) return;
+    open(
+      `${hdr("Change your PIN", `${esc(u.name)} · ${ROLE_LABELS[u.role]}`)}
+      <form data-form="mypin">
+        <div class="fgrid">
+          <label class="full">Current PIN<input id="mp-cur" type="password" inputmode="numeric" maxlength="6" required autocomplete="current-password" placeholder="Enter current PIN"></label>
+          <label>New PIN (4–6 digits)<input id="mp-new" type="password" inputmode="numeric" minlength="4" maxlength="6" required autocomplete="new-password" placeholder="Enter new PIN"></label>
+          <label>Confirm new PIN<input id="mp-conf" type="password" inputmode="numeric" minlength="4" maxlength="6" required autocomplete="new-password" placeholder="Re-enter new PIN"></label>
+        </div>
+        <p class="err" id="mp-err"></p>
+        <div class="acts">
+          <button type="submit" class="btn pri">Save new PIN</button>
+          <button type="button" class="btn ghost" data-act="close">Cancel</button>
+        </div>
+      </form>`,
+      "modal"
+    );
+  }
+
   function mConfirm(title, text, act, id, label) {
     open(
       `${hdr(esc(title), "Please confirm")}
@@ -2606,15 +2672,15 @@
     renderLoginGate();
 
     const raw = location.hash.slice(1);
-    let r = V[raw] ? raw : u.role === "housekeeping" ? "rooms" : "dashboard";
+    let r = V[raw] ? raw : isHousekeeping() ? "rooms" : "dashboard";
 
-    // Enforce role access boundaries
-    if (u.role === "housekeeping" && !["dashboard", "rooms"].includes(r)) {
+    // Enforce role access boundaries when ENFORCE_ROLE_RESTRICTIONS is enabled
+    if (isHousekeeping() && !["dashboard", "rooms"].includes(r) && !(r === "settings" && canAccessSettings())) {
       r = "rooms";
       location.hash = "rooms";
       return;
     }
-    if (u.role === "frontdesk" && r === "settings") {
+    if (!hasOwnerAccess() && r === "settings" && !canAccessSettings()) {
       r = "dashboard";
       location.hash = "dashboard";
       return;
@@ -2669,7 +2735,7 @@
     else if (a === "deldisc") {
       const b = bk(id);
       const idx = +t.dataset.idx;
-      if (!b || !isOwner()) return;
+      if (!b || !hasOwnerAccess()) return;
       mutate(() => {
         b.discounts.splice(idx, 1);
       }, `Discount removed from ${b.id}`);
@@ -2780,23 +2846,51 @@
       const rows = document.querySelectorAll("#grp-rows [data-grprow]");
       if (rows.length > 1) t.closest("[data-grprow]").remove();
     } else if (a === "resetlogo") {
-      if (!isOwner()) return;
+      if (!canAccessSettings()) return;
       mutate(() => {
         S.settings.logo = "";
       }, "Reset to default hotel icon");
     } else if (a === "delidtype") {
-      if (!isOwner()) return;
+      if (!canAccessSettings()) return;
       const idx = +t.dataset.idx;
       mutate(() => {
         S.settings.idTypes.splice(idx, 1);
       }, "ID type removed");
+    } else if (a === "resetpin") {
+      mResetPin(id);
+    } else if (a === "mypin") {
+      mChangeMyPin();
+    } else if (a === "togglestaff") {
+      if (!canAccessSettings()) return;
+      const st = S.staff.find((s) => s.id === id);
+      if (!st || st.id === currentStaffId) return;
+      const willActivate = st.active === false;
+      if (!willActivate && st.role === "owner") {
+        const activeOwners = S.staff.filter((s) => s.role === "owner" && s.active !== false);
+        if (activeOwners.length <= 1) {
+          toast("At least one active Owner / Manager is required", false);
+          return;
+        }
+      }
+      mutate(() => {
+        st.active = willActivate;
+      }, willActivate ? `Reactivated staff login for ${st.name}` : `Deactivated staff login for ${st.name}`);
     } else if (a === "delstaff") {
-      if (!isOwner()) return;
+      if (!canAccessSettings()) return;
+      const st = S.staff.find((s) => s.id === id);
+      if (!st || st.id === currentStaffId) return;
+      if (st.role === "owner" && st.active !== false) {
+        const activeOwners = S.staff.filter((s) => s.role === "owner" && s.active !== false);
+        if (activeOwners.length <= 1) {
+          toast("At least one active Owner / Manager is required", false);
+          return;
+        }
+      }
       mutate(() => {
         S.staff = S.staff.filter((s) => s.id !== id);
-      }, "Staff account removed");
+      }, `Removed staff account ${st.name}`);
     } else if (a === "delrt") {
-      if (!isOwner()) return;
+      if (!canAccessSettings()) return;
       const k = t.dataset.k;
       if (S.rooms.some((r) => r.type === k)) {
         toast("Reassign rooms using this type before deleting it", false);
@@ -2806,7 +2900,7 @@
         delete S.settings.roomTypes[k];
       }, `Room type ${k} removed`);
     } else if (a === "delroom") {
-      if (!isOwner()) return;
+      if (!canAccessSettings()) return;
       const no = t.dataset.no;
       if (S.bookings.some((b) => live(b) && b.room === no && b.co >= TODAY)) {
         toast(`Room ${no} has active or upcoming bookings`, false);
@@ -2860,15 +2954,23 @@
         if (v !== "ooo") r.note = "";
       }, `Room ${r.no} marked ${HK[v].toLowerCase()}`);
     }
-    if (t.dataset.act === "staffrole" && isOwner()) {
+    if (t.dataset.act === "staffrole" && canAccessSettings()) {
       const st = S.staff.find((s) => s.id === t.dataset.id);
       if (st) {
+        if (st.role === "owner" && t.value !== "owner" && st.active !== false) {
+          const activeOwners = S.staff.filter((s) => s.role === "owner" && s.active !== false);
+          if (activeOwners.length <= 1) {
+            t.value = "owner";
+            toast("At least one active Owner / Manager is required", false);
+            return;
+          }
+        }
         mutate(() => {
           st.role = t.value;
         }, `${st.name} updated to ${ROLE_LABELS[t.value]}`);
       }
     }
-    if (t.dataset.act === "rtname" && isOwner()) {
+    if (t.dataset.act === "rtname" && canAccessSettings()) {
       const k = t.dataset.k;
       if (TY[k] && t.value.trim()) {
         mutate(() => {
@@ -2876,7 +2978,7 @@
         }, `Updated room type ${k}`);
       }
     }
-    if (t.dataset.act === "rtrate" && isOwner()) {
+    if (t.dataset.act === "rtrate" && canAccessSettings()) {
       const k = t.dataset.k;
       if (TY[k]) {
         mutate(() => {
@@ -2884,7 +2986,7 @@
         }, `Updated base rate for ${TY[k].name}`);
       }
     }
-    if (t.dataset.act === "rtcap" && isOwner()) {
+    if (t.dataset.act === "rtcap" && canAccessSettings()) {
       const k = t.dataset.k;
       if (TY[k]) {
         mutate(() => {
@@ -2892,7 +2994,7 @@
         }, `Updated capacity for ${TY[k].name}`);
       }
     }
-    if (t.dataset.act === "rmtype" && isOwner()) {
+    if (t.dataset.act === "rmtype" && canAccessSettings()) {
       const r = rm(t.dataset.no);
       if (r) {
         mutate(() => {
@@ -3076,14 +3178,14 @@
       try {
         sessionStorage.setItem(SESSION_KEY, staff.id);
       } catch (err) {}
-      if (staff.role === "housekeeping") location.hash = "rooms";
+      if (ENFORCE_ROLE_RESTRICTIONS && staff.role === "housekeeping") location.hash = "rooms";
       render();
       toast(`Signed in as ${staff.name} (${ROLE_LABELS[staff.role]})`, false);
       return;
     }
 
     /* --- Settings Forms --- */
-    if (f.dataset.form === "set-hotel" && isOwner()) {
+    if (f.dataset.form === "set-hotel" && canAccessSettings()) {
       const uploadedLogo = pendingIdFile && pendingIdFile.dataUrl ? pendingIdFile.dataUrl : S.settings.logo;
       pendingIdFile = null;
       mutate(() => {
@@ -3098,7 +3200,7 @@
       return;
     }
 
-    if (f.dataset.form === "set-ops" && isOwner()) {
+    if (f.dataset.form === "set-ops" && canAccessSettings()) {
       mutate(() => {
         S.settings.checkInTime = v("#so-ci") || "14:00";
         S.settings.checkOutTime = v("#so-co") || "11:00";
@@ -3114,7 +3216,7 @@
       return;
     }
 
-    if (f.dataset.form === "add-idtype" && isOwner()) {
+    if (f.dataset.form === "add-idtype" && canAccessSettings()) {
       const label = v("#new-idtype");
       if (!label) return;
       if (S.settings.idTypes.some((x) => x.toLowerCase() === label.toLowerCase())) {
@@ -3127,18 +3229,75 @@
       return;
     }
 
-    if (f.dataset.form === "add-staff" && isOwner()) {
+    if (f.dataset.form === "add-staff" && canAccessSettings()) {
       const name = v("#st-name");
       const role = v("#st-role") || "frontdesk";
       const pin = v("#st-pin");
-      if (!name || !pin) return;
+      if (!name) {
+        toast("Enter a staff member name", false);
+        return;
+      }
+      if (S.staff.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
+        toast(`A staff login named "${name}" already exists`, false);
+        return;
+      }
+      if (!/^[0-9]{4,6}$/.test(pin)) {
+        toast("PIN must be 4 to 6 numeric digits", false);
+        return;
+      }
+      const nextNum = S.staff.reduce((mx, s) => Math.max(mx, parseInt(String(s.id).replace(/\D/g, ""), 10) || 100), 100) + 1;
       mutate(() => {
-        S.staff.push({ id: "ST" + (101 + S.staff.length + Math.floor(Math.random() * 90)), name, role, pin, active: true });
-      }, `Added staff member ${name}`);
+        S.staff.push({ id: "ST" + nextNum, name, role, pin, active: true });
+      }, `Added staff member ${name} (${ROLE_LABELS[role]})`);
       return;
     }
 
-    if (f.dataset.form === "add-rt" && isOwner()) {
+    if (f.dataset.form === "resetpin" && canAccessSettings()) {
+      const st = S.staff.find((s) => s.id === id);
+      if (!st) return;
+      const np = v("#rp-new");
+      const cp = v("#rp-conf");
+      if (!/^[0-9]{4,6}$/.test(np)) {
+        $("#rp-err").textContent = "PIN must be 4 to 6 numeric digits.";
+        return;
+      }
+      if (np !== cp) {
+        $("#rp-err").textContent = "PIN entries do not match.";
+        return;
+      }
+      close();
+      mutate(() => {
+        st.pin = np;
+      }, `Reset PIN for ${st.name}`);
+      return;
+    }
+
+    if (f.dataset.form === "mypin") {
+      const u = currentUser();
+      if (!u) return;
+      const cur = v("#mp-cur");
+      const np = v("#mp-new");
+      const cp = v("#mp-conf");
+      if (cur !== String(u.pin)) {
+        $("#mp-err").textContent = "Current PIN is incorrect.";
+        return;
+      }
+      if (!/^[0-9]{4,6}$/.test(np)) {
+        $("#mp-err").textContent = "New PIN must be 4 to 6 numeric digits.";
+        return;
+      }
+      if (np !== cp) {
+        $("#mp-err").textContent = "New PIN entries do not match.";
+        return;
+      }
+      close();
+      mutate(() => {
+        u.pin = np;
+      }, `${u.name} updated their own PIN`);
+      return;
+    }
+
+    if (f.dataset.form === "add-rt" && canAccessSettings()) {
       const code = v("#rt-code").toUpperCase().replace(/[^A-Z0-9]/g, "");
       const name = v("#rt-name");
       const rate = Math.max(0, +v("#rt-rate") || 0);
@@ -3150,7 +3309,7 @@
       return;
     }
 
-    if (f.dataset.form === "add-room" && isOwner()) {
+    if (f.dataset.form === "add-room" && canAccessSettings()) {
       const no = v("#rm-no");
       const floor = Math.max(1, +v("#rm-fl") || 1);
       const type = v("#rm-ty");
@@ -3485,10 +3644,10 @@
       const effPct = type === "pct" ? val : fCur.grossRoom ? (val / fCur.grossRoom) * 100 : 100;
       let approverName = currentUser()?.name || "Manager";
 
-      if (!isOwner()) {
+      if (!hasOwnerAccess()) {
         const threshold = Number(S.settings.discountApprovalPct ?? 0);
         if (effPct > threshold) {
-          const mgr = S.staff.find((s) => s.id === v("#dc-mgr") && s.role === "owner");
+          const mgr = S.staff.find((s) => s.id === v("#dc-mgr") && s.role === "owner" && s.active !== false);
           if (!mgr) {
             $("#dc-err").textContent = "Select an approving Owner / Manager.";
             return;
