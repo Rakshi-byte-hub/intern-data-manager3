@@ -1385,7 +1385,6 @@ input[type="file"]::file-selector-button:hover {
   }
 }
 
-
 /* =========================================================
    8. STAFF LOGIN GATE, ROLE BADGES & SIDEBAR SESSION CARD
    ========================================================= */
@@ -1415,6 +1414,14 @@ input[type="file"]::file-selector-button:hover {
   padding: 28px;
   display: grid;
   gap: 18px;
+}
+
+.login-card label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
 }
 
 .login-head {
