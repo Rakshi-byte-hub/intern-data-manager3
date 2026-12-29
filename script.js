@@ -3972,6 +3972,155 @@
   });
 
   });
+  /* =========================================================
+     7. SUPABASE BRIDGE (NON-DESTRUCTIVE HYDRATION)
+     ========================================================= */
+  function mapSnapshotToState(snap) {
+    if (!snap || !snap.hotel) return;
+    S.settings.hotelName = snap.hotel.name || S.settings.hotelName;
+
+    if (Array.isArray(snap.rooms) && snap.rooms.length) {
+      S.rooms = snap.rooms.map((r) => ({
+        no: r.number ?? r.no,
+        floor: r.floor ?? 1,
+        type: r.room_type_code ?? r.type ?? "DLX",
+        hk: r.housekeeping_status ?? r.hk ?? "clean",
+        note: r.note ?? ""
+      }));
+    }
+
+    if (Array.isArray(snap.guests) && snap.guests.length) {
+      S.guests = snap.guests.map((g) => ({
+        id: g.id,
+        name: g.full_name ?? g.name ?? "",
+        phone: g.phone ?? "",
+        email: g.email ?? "",
+        city: g.city ?? "",
+        country: g.country ?? "",
+        idType: g.id_type ?? g.idType ?? "",
+        idNo: g.id_no ?? g.idNo ?? "",
+        vip: Boolean(g.vip),
+        notes: g.notes ?? ""
+      }));
+    }
+
+    if (Array.isArray(snap.bookings) && snap.bookings.length) {
+      S.bookings = snap.bookings.map((b) => ({
+        id: b.id,
+        guest: b.guest_id ?? b.guest,
+        room: b.room_number ?? b.room,
+        ci: b.check_in ?? b.ci,
+        co: b.check_out ?? b.co,
+        adults: b.adults ?? 1,
+        children: b.children ?? 0,
+        source: b.source ?? "Direct",
+        rate: Number(b.nightly_rate ?? b.rate ?? 0),
+        status: b.status ?? "reserved",
+        payments: Array.isArray(b.payments) ? b.payments : [],
+        extras: Array.isArray(b.extras) ? b.extras : [],
+        discounts: Array.isArray(b.discounts) ? b.discounts : [],
+        penaltyFee: Number(b.penalty_fee ?? b.penaltyFee ?? 0),
+        note: b.note ?? "",
+        idDocPath: b.id_doc_path ?? ""
+      }));
+    }
+  }
+
+  function renderSupabaseLoginGate() {
+    const gate = $("#loginGate");
+    if (!gate) return;
+    gate.innerHTML = `
+      <form id="sbLoginForm" class="login-card">
+        <h2 id="loginTitle">K Hotels Staff Sign-In</h2>
+        <p>Sign in with your Supabase staff account.</p>
+        <label>Email <input type="email" name="email" required autocomplete="username"></label>
+        <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+        <button type="submit" class="btn pri">Sign in</button>
+        <div id="sbLoginErr" class="err" role="alert"></div>
+      </form>
+    `;
+    gate.classList.add("show");
+
+    const form = $("#sbLoginForm");
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = "1";
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const errEl = $("#sbLoginErr");
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (errEl) errEl.textContent = "";
+        if (submitBtn) submitBtn.disabled = true;
+        const fdForm = new FormData(form);
+        try {
+          await window.KHotelsSupabase?.signInStaff(
+            String(fdForm.get("email") || "").trim(),
+            String(fdForm.get("password") || "")
+          );
+        } catch (err) {
+          if (errEl) errEl.textContent = err?.message || "Sign-in failed";
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  window.addEventListener("khotels:supabase-auth-required", () => {
+    renderSupabaseLoginGate();
+  });
+
+  window.addEventListener("khotels:supabase-ready", () => {
+    const gate = $("#loginGate");
+    if (gate) {
+      gate.classList.remove("show");
+      gate.innerHTML = "";
+    }
+
+    const staffProfile = window.KHotelsStaff;
+    if (staffProfile?.user_id) {
+      const existing = S.staff.find((u) => u.id === staffProfile.id || u.userId === staffProfile.user_id);
+      if (existing) {
+        currentStaffId = existing.id;
+      } else {
+        const mappedId = staffProfile.id || staffProfile.user_id;
+        S.staff.unshift({
+          id: mappedId,
+          userId: staffProfile.user_id,
+          name: staffProfile.full_name || "Staff Member",
+          role: staffProfile.role || "frontdesk",
+          active: staffProfile.active !== false
+        });
+        currentStaffId = mappedId;
+      }
+      try {
+        sessionStorage.setItem(SESSION_KEY, currentStaffId);
+      } catch (_) {}
+    }
+
+    if (window.KHotelsSnapshot) {
+      mapSnapshotToState(window.KHotelsSnapshot);
+
+      // Before save & render: normalize settings and collections
+      S.day = TODAY;
+      S.settings = {
+        ...DEFAULT_SETTINGS,
+        ...(S.settings || {}),
+        tax: { ...DEFAULT_SETTINGS.tax, ...(S.settings?.tax || {}) }
+      };
+      if (!Array.isArray(S.rooms)) S.rooms = [];
+      if (!Array.isArray(S.guests)) S.guests = [];
+      if (!Array.isArray(S.bookings)) S.bookings = [];
+
+      save();
+      if (typeof applyBranding === "function") applyBranding();
+      if (typeof render === "function") render();
+    }
+  });
+
+  window.addEventListener("khotels:supabase-error", (ev) => {
+    const msg = ev?.detail?.message || "Unable to sync with Supabase.";
+    if (typeof toast === "function") toast(msg, false);
+  });
 
   save();
   render();
