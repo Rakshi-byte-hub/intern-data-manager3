@@ -3870,6 +3870,107 @@
       }, "Guest profile saved");
       dGuest(id);
     }
+      /* =========================================================
+     SUPABASE BRIDGE (NON-DESTRUCTIVE HYDRATION)
+     ========================================================= */
+  function mapSnapshotToState(snap) {
+    if (!snap || !snap.hotel) return;
+    S.settings.hotelName = snap.hotel.name || S.settings.hotelName;
+    if (Array.isArray(snap.rooms) && snap.rooms.length) {
+      S.rooms = snap.rooms.map((r) => ({
+        no: r.number ?? r.no,
+        floor: r.floor ?? 1,
+        type: r.room_type_code ?? r.type ?? "DLX",
+        hk: r.housekeeping_status ?? r.hk ?? "clean",
+        note: r.note ?? ""
+      }));
+    }
+    if (Array.isArray(snap.guests) && snap.guests.length) {
+      S.guests = snap.guests.map((g) => ({
+        id: g.id,
+        name: g.full_name ?? g.name ?? "",
+        phone: g.phone ?? "",
+        email: g.email ?? "",
+        city: g.city ?? "",
+        country: g.country ?? "",
+        idType: g.id_type ?? g.idType ?? "",
+        idNo: g.id_no ?? g.idNo ?? "",
+        vip: Boolean(g.vip),
+        notes: g.notes ?? ""
+      }));
+    }
+    if (Array.isArray(snap.bookings) && snap.bookings.length) {
+      S.bookings = snap.bookings.map((b) => ({
+        id: b.id,
+        guest: b.guest_id ?? b.guest,
+        room: b.room_number ?? b.room,
+        ci: b.check_in ?? b.ci,
+        co: b.check_out ?? b.co,
+        adults: b.adults ?? 1,
+        children: b.children ?? 0,
+        source: b.source ?? "Direct",
+        rate: Number(b.nightly_rate ?? b.rate ?? 0),
+        status: b.status ?? "reserved",
+        payments: Array.isArray(b.payments) ? b.payments : [],
+        extras: Array.isArray(b.extras) ? b.extras : [],
+        discounts: Array.isArray(b.discounts) ? b.discounts : [],
+        penaltyFee: Number(b.penalty_fee ?? b.penaltyFee ?? 0),
+        note: b.note ?? "",
+        idDocPath: b.id_doc_path ?? ""
+      }));
+    }
+  }
+
+  function renderSupabaseLoginGate() {
+    const gate = $("#loginGate");
+    if (!gate) return;
+    gate.innerHTML = `
+      <form id="sbLoginForm" class="login-card">
+        <h2 id="loginTitle">K Hotels Staff Sign-In</h2>
+        <p>Sign in with your Supabase staff account.</p>
+        <label>Email <input type="email" name="email" required autocomplete="username"></label>
+        <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+        <button type="submit" class="btn pri">Sign in</button>
+        <div id="sbLoginErr" class="err" role="alert"></div>
+      </form>
+    `;
+    gate.classList.add("show");
+
+    const form = $("#sbLoginForm");
+    form?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const errEl = $("#sbLoginErr");
+      if (errEl) errEl.textContent = "";
+      const fdForm = new FormData(form);
+      try {
+        await window.KHotelsSupabase?.signInStaff(
+          String(fdForm.get("email") || "").trim(),
+          String(fdForm.get("password") || "")
+        );
+      } catch (err) {
+        if (errEl) errEl.textContent = err?.message || "Sign-in failed";
+      }
+    });
+  }
+
+  window.addEventListener("khotels:supabase-auth-required", () => {
+    renderSupabaseLoginGate();
+  });
+
+  window.addEventListener("khotels:supabase-ready", () => {
+    const gate = $("#loginGate");
+    if (gate) {
+      gate.classList.remove("show");
+      gate.innerHTML = "";
+    }
+    if (window.KHotelsSnapshot) {
+      mapSnapshotToState(window.KHotelsSnapshot);
+      save();
+      if (typeof applyBranding === "function") applyBranding();
+      if (typeof render === "function") render();
+    }
+  });
+
   });
 
   save();
