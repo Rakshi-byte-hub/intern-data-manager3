@@ -47,24 +47,51 @@ export async function getCurrentStaffProfile() {
 }
 
 export async function loadHotelSnapshot(hotelId) {
-  const [hotelRes, roomTypesRes, roomsRes, guestsRes, bookingsRes] = await Promise.all([
+  const [
+    hotelRes,
+    roomTypesRes,
+    roomsRes,
+    guestsRes,
+    bookingsRes,
+    chargesRes,
+    paymentsRes,
+    staffRes,
+    auditRes,
+  ] = await Promise.all([
     supabase.from('hotels').select('*').eq('id', hotelId).single(),
     supabase.from('room_types').select('*').eq('hotel_id', hotelId).order('name'),
     supabase.from('rooms').select('*').eq('hotel_id', hotelId).order('number'),
     supabase.from('guests').select('*').eq('hotel_id', hotelId).order('created_at', { ascending: false }),
     supabase.from('bookings').select('*').eq('hotel_id', hotelId).order('check_in', { ascending: false }),
+    supabase.from('charges').select('*').eq('hotel_id', hotelId),
+    supabase.from('payments').select('*').eq('hotel_id', hotelId),
+    supabase.from('staff').select('id, hotel_id, user_id, full_name, role, active').eq('hotel_id', hotelId),
+    supabase.from('audit_log').select('*').eq('hotel_id', hotelId).limit(150),
   ]);
 
   for (const res of [hotelRes, roomTypesRes, roomsRes, guestsRes, bookingsRes]) {
     if (res.error) throw res.error;
   }
 
+  for (const [label, res] of [
+    ['charges', chargesRes],
+    ['payments', paymentsRes],
+    ['staff', staffRes],
+    ['audit_log', auditRes],
+  ]) {
+    if (res.error) console.warn(`Optional snapshot table "${label}" skipped:`, res.error.message);
+  }
+
   return {
     hotel: hotelRes.data,
-    roomTypes: roomTypesRes.data,
-    rooms: roomsRes.data,
-    guests: guestsRes.data,
-    bookings: bookingsRes.data,
+    roomTypes: roomTypesRes.data || [],
+    rooms: roomsRes.data || [],
+    guests: guestsRes.data || [],
+    bookings: bookingsRes.data || [],
+    charges: chargesRes.data || [],
+    payments: paymentsRes.data || [],
+    staff: staffRes.data || [],
+    auditLog: auditRes.data || [],
   };
 }
 
